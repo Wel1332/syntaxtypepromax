@@ -1,6 +1,8 @@
 package com.syntaxtype.demo.features.statistics.controller;
 
+import com.syntaxtype.demo.core.security.CustomUserDetails;
 import com.syntaxtype.demo.core.util.CsvExport;
+import com.syntaxtype.demo.features.classroom.dto.ClassroomDTO;
 import com.syntaxtype.demo.features.lesson.entity.BugMisses;
 import com.syntaxtype.demo.features.lesson.entity.DrillAttempt;
 import com.syntaxtype.demo.features.lesson.entity.TokenMisses;
@@ -10,18 +12,26 @@ import com.syntaxtype.demo.features.lesson.repository.ScoreRepository;
 import com.syntaxtype.demo.features.lesson.service.SniperMetrics;
 import com.syntaxtype.demo.features.user.entity.User;
 import com.syntaxtype.demo.features.statistics.dto.AnalyticsProgressDTO;
+import com.syntaxtype.demo.features.statistics.dto.AnalyticsQuery;
 import com.syntaxtype.demo.features.statistics.entity.StudentAchievements;
 import com.syntaxtype.demo.features.statistics.entity.UserStatistics;
 import com.syntaxtype.demo.features.statistics.repository.StudentAchievementsRepository;
 import com.syntaxtype.demo.features.statistics.repository.UserStatisticsRepository;
+import com.syntaxtype.demo.features.statistics.service.AnalyticsFilter;
+import com.syntaxtype.demo.features.statistics.service.AnalyticsFilters;
+import com.syntaxtype.demo.features.statistics.service.AnalyticsReport;
+import com.syntaxtype.demo.features.statistics.service.AnalyticsReportPdf;
 import com.syntaxtype.demo.features.translation.entity.TranslationAttempt;
 import com.syntaxtype.demo.features.translation.entity.TranslationAttemptItem;
 import com.syntaxtype.demo.features.translation.repository.TranslationAttemptItemRepository;
 import com.syntaxtype.demo.features.user.entity.Student;
 import com.syntaxtype.demo.features.user.repository.StudentRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,6 +39,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -51,6 +62,13 @@ public class AnalyticsController {
     private final DrillAttemptRepository drillAttemptRepository;
     private final StudentAchievementsRepository studentAchievementsRepository;
     private final TranslationAttemptItemRepository translationAttemptItemRepository;
+    private final AnalyticsFilters filters;
+    private final AnalyticsReportPdf reportPdf;
+
+    // Every export below takes ?classId=&from=&to= (AnalyticsQuery, SRS T4.1):
+    // one class's students, the teacher's own or any for an admin, and the
+    // days played, both included, in the server's time zone. Without them an
+    // export covers every student and every day, as it always has.
 
     // Games whose objectives are measured via pre/post assessment.
     private static final Map<String, String> GAME_LABELS = new LinkedHashMap<>() {{
@@ -82,12 +100,17 @@ public class AnalyticsController {
     /**
      * GET /api/analytics/students.csv
      * UTF-8 CSV of every student's profile + lifetime statistics + badges earned.
+     * Takes ?classId= only: the statistics are lifetime totals, which can't be
+     * cut to a range of days.
      */
     @GetMapping("/students.csv")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> exportStudentsCsv() {
-        List<Student> students = studentRepository.findAll();
+    public ResponseEntity<byte[]> exportStudentsCsv(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        AnalyticsFilter filter = filters.resolve(new AnalyticsQuery(query.classId(), null, null), me.getUser());
+        List<Student> students = studentRepository.findAll().stream()
+                .filter(s -> filter.includesUser(s.getUser() != null ? s.getUser().getUserId() : null))
+                .toList();
 
         Map<Long, UserStatistics> statsById = userStatisticsRepository.findAll().stream()
                 .filter(us -> us.getUser() != null)
@@ -137,21 +160,22 @@ public class AnalyticsController {
     @GetMapping("/progress")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     @Transactional(readOnly = true)
-    public ResponseEntity<List<AnalyticsProgressDTO>> progress() {
-        return ResponseEntity.ok(buildProgress());
+    public ResponseEntity<List<AnalyticsProgressDTO>> progress(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        return ResponseEntity.ok(buildProgress(filters.resolve(query, me.getUser())));
     }
 
     /** GET /api/analytics/progress.csv — same data, flat CSV for download. */
     @GetMapping("/progress.csv")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> progressCsv() {
+    public ResponseEntity<byte[]> progressCsv(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        AnalyticsFilter filter = filters.resolve(query, me.getUser());
         StringBuilder csv = new StringBuilder();
         csv.append("Game,Name,Username,Section,Pre Score,Post Score,"
                 + "Pre Accuracy (%),Post Accuracy (%),Accuracy Improvement (pp),"
                 + "Pre Attempts,Post Attempts,Pre Test Set,Post Test Set\n");
 
-        for (AnalyticsProgressDTO game : buildProgress()) {
+        for (AnalyticsProgressDTO game : buildProgress(filter)) {
             for (AnalyticsProgressDTO.StudentRow r : game.getRows()) {
                 csv.append(csv(game.getLabel())).append(',');
                 csv.append(csv(r.getName())).append(',');
@@ -197,8 +221,11 @@ public class AnalyticsController {
     @GetMapping("/drills.csv")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> drillsCsv() {
-        List<DrillAttempt> attempts = drillAttemptRepository.findAllWithSessionAndUser();
+    public ResponseEntity<byte[]> drillsCsv(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        AnalyticsFilter filter = filters.resolve(query, me.getUser());
+        List<DrillAttempt> attempts = drillAttemptRepository.findAllWithSessionAndUser().stream()
+                .filter(d -> filter.includes(d.getScore().getUser(), d.getScore().getSubmittedAt()))
+                .toList();
         Map<Long, Student> studentsById = studentsByUserId();
 
         StringBuilder csv = new StringBuilder();
@@ -252,13 +279,17 @@ public class AnalyticsController {
      * (correct, wrong or timed out), the time by the server's clock, and the
      * first wrong token. Session and Session No are blank for a round the
      * student left before it was saved; its answers stay, because they were
-     * checked. Session matches drills.csv's and sessions.csv's.
+     * checked. Session matches drills.csv's and sessions.csv's. A date filter
+     * goes by the day the round started, which every round has.
      */
     @GetMapping("/translation-items.csv")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> translationItemsCsv() {
-        List<TranslationAttemptItem> rows = translationAttemptItemRepository.findAllForExport();
+    public ResponseEntity<byte[]> translationItemsCsv(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        AnalyticsFilter filter = filters.resolve(query, me.getUser());
+        List<TranslationAttemptItem> rows = translationAttemptItemRepository.findAllForExport().stream()
+                .filter(i -> filter.includes(i.getAttempt().getUser(), i.getAttempt().getStartedAt()))
+                .toList();
         Map<Long, Student> studentsById = studentsByUserId();
 
         StringBuilder csv = new StringBuilder();
@@ -345,15 +376,18 @@ public class AnalyticsController {
      * Syntax Sniper sessions saved since December 2026 also have their KPM and
      * time per blank (SDD 3.1.3), Practice rounds their tier, and Accuracy is
      * keystroke accuracy. Older Syntax Sniper rows' Accuracy is drills cleared.
+     *
+     * Session No is worked out before a filter applies, so a session keeps its
+     * number whichever class or days the export covers.
      */
     @GetMapping("/sessions.csv")
     @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
     @Transactional(readOnly = true)
-    public ResponseEntity<byte[]> sessionsCsv() {
-        List<Score> sessions = new ArrayList<>(scoreRepository.findSessionsWithUser(STUDY_CHALLENGE_TYPES));
-        sessions.sort(Comparator.comparing(Score::getSubmittedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
-                .thenComparing(Score::getId));
+    public ResponseEntity<byte[]> sessionsCsv(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        AnalyticsFilter filter = filters.resolve(query, me.getUser());
+        List<Score> sessions = studySessionsOldestFirst();
         Map<Long, Integer> sessionNo = sessionNumbers(sessions);
+        sessions.removeIf(s -> !filter.includes(s.getUser(), s.getSubmittedAt()));
 
         // A stable sort, so each student's sessions of a game stay oldest first.
         List<String> games = new ArrayList<>(GAME_LABELS.keySet());
@@ -400,6 +434,14 @@ public class AnalyticsController {
         }
 
         return csvResponse(csv.toString(), "sessions.csv");
+    }
+
+    /** Every saved session of the study games, with its player, oldest first. */
+    private List<Score> studySessionsOldestFirst() {
+        List<Score> sessions = new ArrayList<>(scoreRepository.findSessionsWithUser(STUDY_CHALLENGE_TYPES));
+        sessions.sort(Comparator.comparing(Score::getSubmittedAt, Comparator.nullsFirst(Comparator.naturalOrder()))
+                .thenComparing(Score::getId));
+        return sessions;
     }
 
     /**
@@ -464,11 +506,106 @@ public class AnalyticsController {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // Filter choices and the PDF report (SRS T4.1, OI-07)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** The classes and time zone the dashboard's filter offers. */
+    public record CohortsDTO(String timeZone, List<ClassroomDTO> cohorts) {
+    }
+
+    /**
+     * GET /api/analytics/cohorts
+     * The classes the exports can be filtered by: a teacher's own, or every
+     * class for an admin, and the time zone the date filter's days are in.
+     */
+    @GetMapping("/cohorts")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    @Transactional(readOnly = true)
+    public ResponseEntity<CohortsDTO> cohorts(@AuthenticationPrincipal CustomUserDetails me) {
+        return ResponseEntity.ok(new CohortsDTO(ZoneId.systemDefault().getId(), filters.cohorts(me.getUser())));
+    }
+
+    /**
+     * GET /api/analytics/report.pdf
+     * A one-file summary of the filtered sessions for a teacher to keep or
+     * share: Pre-Test to Post-Test progress, sessions by game and mode, Bug
+     * Smasher's missed bugs by kind, and each student's Pre and Post. The CSVs
+     * hold every row behind it.
+     */
+    @GetMapping("/report.pdf")
+    @PreAuthorize("hasAnyRole('ADMIN','TEACHER')")
+    @Transactional(readOnly = true)
+    public ResponseEntity<byte[]> reportPdf(AnalyticsQuery query, @AuthenticationPrincipal CustomUserDetails me) {
+        AnalyticsFilter filter = filters.resolve(query, me.getUser());
+        List<Score> sessions = studySessionsOldestFirst();
+        sessions.removeIf(s -> !filter.includes(s.getUser(), s.getSubmittedAt()));
+
+        byte[] pdf = reportPdf.render(new AnalyticsReport(filter, LocalDateTime.now(), ZoneId.systemDefault().getId(),
+                buildProgress(filter), sessionLines(sessions), missedBugs(sessions)));
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.set(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"syntaxtype_report.pdf\"");
+        headers.setContentLength(pdf.length);
+        return ResponseEntity.ok().headers(headers).body(pdf);
+    }
+
+    private static final Map<String, String> MODE_LABELS = new LinkedHashMap<>() {{
+        put("PRE_TEST", "Pre-Test");
+        put("PRACTICE", "Practice");
+        put("POST_TEST", "Post-Test");
+    }};
+
+    /** The sessions by game, then mode, in the order the games and modes are played. */
+    private static List<AnalyticsReport.SessionLine> sessionLines(List<Score> sessions) {
+        Map<String, Map<String, List<Score>>> byGame = new LinkedHashMap<>();
+        GAME_LABELS.keySet().forEach(g -> byGame.put(g, new LinkedHashMap<>()));
+        for (Score s : sessions) {
+            String mode = s.getModeType() != null ? s.getModeType() : "";
+            byGame.get(gameOf(s.getChallengeType())).computeIfAbsent(mode, m -> new ArrayList<>()).add(s);
+        }
+        List<String> modeOrder = new ArrayList<>(MODE_LABELS.keySet());
+        List<AnalyticsReport.SessionLine> lines = new ArrayList<>();
+        byGame.forEach((game, byMode) -> byMode.entrySet().stream()
+                .sorted(Comparator.comparingInt(e -> modeOrder.contains(e.getKey()) ? modeOrder.indexOf(e.getKey()) : modeOrder.size()))
+                .forEach(e -> {
+                    List<Score> group = e.getValue();
+                    lines.add(new AnalyticsReport.SessionLine(
+                            GAME_LABELS.get(game),
+                            MODE_LABELS.getOrDefault(e.getKey(), "No mode"),
+                            group.size(),
+                            (int) group.stream().map(s -> s.getUser().getUserId()).distinct().count(),
+                            round1(group.stream().mapToInt(Score::getAccuracy).average().orElse(0)),
+                            round1(group.stream().mapToInt(Score::getScore).average().orElse(0))));
+                }));
+        return lines;
+    }
+
+    /** Bug Smasher's missed bugs over the sessions, by kind, labelled as sessions.csv's columns are. */
+    private static Map<String, Integer> missedBugs(List<Score> sessions) {
+        int[] totals = new int[6];
+        for (Score s : sessions) {
+            BugMisses m = s.getBugMisses();
+            if (m == null || !"BUG_SMASHER".equals(gameOf(s.getChallengeType()))) continue;
+            Integer[] counts = { m.getMissingTerminator(), m.getMismatchedDelimiter(), m.getIncorrectKeyword(),
+                    m.getMalformedDeclaration(), m.getWrongOperator(), m.getOther() };
+            for (int i = 0; i < counts.length; i++) totals[i] += counts[i] != null ? counts[i] : 0;
+        }
+        String[] kinds = { "Missing terminator", "Mismatched delimiter", "Incorrect keyword",
+                "Malformed declaration", "Wrong operator", "Other" };
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (int i = 0; i < kinds.length; i++) out.put(kinds[i], totals[i]);
+        return out;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Internal computation
     // ─────────────────────────────────────────────────────────────────────────
 
-    private List<AnalyticsProgressDTO> buildProgress() {
-        List<Score> scores = scoreRepository.findAssessmentScoresWithUser();
+    private List<AnalyticsProgressDTO> buildProgress(AnalyticsFilter filter) {
+        List<Score> scores = scoreRepository.findAssessmentScoresWithUser().stream()
+                .filter(s -> filter.includes(s.getUser(), s.getSubmittedAt()))
+                .toList();
         Map<Long, Student> studentsById = studentsByUserId();
 
         // game -> userId -> Agg(pre/post best)

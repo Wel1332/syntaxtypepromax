@@ -11,6 +11,7 @@ import {
     SEQ_CHANCE_MAX, SEQ_PHASE_START, SPAWN_INTERVAL_MS,
 } from "../data/fallingTuning";
 import { buildFixedTestSchedule, fallingTestSetId } from "../data/fallingTestSchedule";
+import { idleClock, wordsPerMinute } from "../data/typingSpeed";
 import {
     bugCategoryOf, emptyBugMisses, MISSPELLING_CATEGORY, OTHER_BUG,
 } from "../data/bugCategories";
@@ -148,6 +149,8 @@ const FallingTypingTest = () => {
     const pauseStartRef = useRef(0);
     const correctCharsRef = useRef(0);
     const totalCharsRef = useRef(0);
+    const typingKeysRef = useRef(0);
+    const idleRef = useRef(idleClock(0));
     const wordsCaughtRef = useRef(0);
     const wordsMissedRef = useRef(0);
     const bugsFixedRef = useRef(0);
@@ -369,6 +372,8 @@ const FallingTypingTest = () => {
         pauseStartRef.current = 0;
         correctCharsRef.current = 0;
         totalCharsRef.current = 0;
+        typingKeysRef.current = 0;
+        idleRef.current = idleClock(dur * 1000);
         wordsCaughtRef.current = 0;
         wordsMissedRef.current = 0;
         bugsFixedRef.current = 0;
@@ -402,11 +407,9 @@ const FallingTypingTest = () => {
 
         const totalCorrect = wordsCaughtRef.current;
         // The time actually played: the full timer, or less when a Practice
-        // round ends early on lives. WPM used the full timer even then.
+        // round ends early on lives.
         const roundMs = Math.min(gameDurationRef.current * 1000, playedMs());
-        const elapsedSec = Math.max(1, roundMs / 1000);
-        const charsTyped = totalCharsRef.current;
-        const wpm = Math.round((charsTyped / 5) / (elapsedSec / 60));
+        const wpm = wordsPerMinute(typingKeysRef.current, roundMs - idleRef.current.total(roundMs));
         const accuracy = totalCharsRef.current > 0
             ? Math.round((correctCharsRef.current / totalCharsRef.current) * 100)
             : 100;
@@ -715,6 +718,7 @@ const FallingTypingTest = () => {
         pushPopup({ x: word.x, y: word.y, text: popupText, color: popupColor });
         triggerFlash(word.isLine ? "#A78BFA" : word.isCorrect ? "#7BE093" : "#FFC700");
         removeWord(word.id);
+        idleRef.current.tick(playedMs(), fallingWordsRef.current.length > 0);
     };
 
     const removeWord = (id) => {
@@ -756,6 +760,7 @@ const FallingTypingTest = () => {
             return;
         }
         totalCharsRef.current += 1;
+        if (fallingWordsRef.current.length > 0) typingKeysRef.current += 1;
         if (!match) {
             setActiveWordId(null);
             return;
@@ -898,6 +903,7 @@ const FallingTypingTest = () => {
                 });
 
                 fallingWordsRef.current = updated;
+                idleRef.current.tick(playedMs(), updated.length > 0);
                 setFallingWords(updated);
                 if (livesLostThisFrame > 0) {
                     livesRef.current = Math.max(0, livesRef.current - livesLostThisFrame);

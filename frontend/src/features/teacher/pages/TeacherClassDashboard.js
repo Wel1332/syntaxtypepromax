@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     Box,
@@ -32,9 +32,11 @@ import TimerIcon from '@mui/icons-material/Timer';
 import CloseIcon from '@mui/icons-material/Close';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import DownloadIcon from '@mui/icons-material/Download';
 import { authFetch } from '../../../shared/api/authFetch';
 import { API_BASE } from '../../../shared/api/client';
+import AnalyticsReportBar from '../components/AnalyticsReportBar';
+import { NO_FILTERS, analyticsQuery, datesError, isFiltered } from '../data/analyticsFilters';
+import { fetchCohorts } from '../data/analyticsApi';
 
 const gradientText = {
     background: 'linear-gradient(90deg, #C8456D 0%, #E78AAC 50%, #FFC700 100%)',
@@ -63,18 +65,51 @@ const TeacherClassDashboard = () => {
     const [order, setOrder] = useState('asc');
     const [selected, setSelected] = useState(null);
     const [progress, setProgress] = useState([]);
+    const [progressFailed, setProgressFailed] = useState(false);
+    const [filters, setFilters] = useState(NO_FILTERS);
+    const [cohorts, setCohorts] = useState([]);
+    const [timeZone, setTimeZone] = useState(null);
+    // Each load takes a number; an answer to a load that a later one replaced
+    // is dropped, so switching classes quickly can't show the earlier class.
+    const latest = useRef({ roster: 0, progress: 0 });
 
-    const fetchRoster = async () => {
+    useEffect(() => {
+        fetchCohorts()
+            .then((c) => {
+                setCohorts(c.cohorts);
+                setTimeZone(c.timeZone);
+            })
+            .catch(() => { /* the class picker offers "All students" only */ });
+    }, []);
+
+    const loadProgress = useCallback(async (f) => {
+        const n = ++latest.current.progress;
+        if (datesError(f)) return;
+        try {
+            const res = await authFetch(`${API_BASE}/api/analytics/progress${analyticsQuery(f)}`);
+            if (!res.ok) throw new Error('progress fetch failed');
+            const body = await res.json();
+            if (n !== latest.current.progress) return;
+            setProgress(Array.isArray(body) ? body : []);
+            setProgressFailed(false);
+        } catch {
+            if (n !== latest.current.progress) return;
+            setProgress([]);
+            setProgressFailed(true);
+        }
+    }, []);
+
+    const loadRoster = useCallback(async (classId) => {
+        const n = ++latest.current.roster;
+        const stale = () => n !== latest.current.roster;
         setLoadState('loading');
-        // Pre/Post objective progress (best-effort; independent of roster load).
         try {
-            const pr = await authFetch(`${API_BASE}/api/analytics/progress`);
-            if (pr.ok) setProgress(await pr.json());
-        } catch { /* leave progress empty */ }
-        try {
-            const res = await authFetch(`${API_BASE}/api/students`);
+            const res = await authFetch(classId
+                ? `${API_BASE}/api/classes/${encodeURIComponent(classId)}/students`
+                : `${API_BASE}/api/students`);
             if (!res.ok) throw new Error('students fetch failed');
             const data = await res.json();
+            if (stale()) return;
             const list = Array.isArray(data) ? data : [];
             setStudents(list);
 
@@ -102,6 +137,7 @@ const TeacherClassDashboard = () => {
                 })
             );
 
+            if (stale()) return;
             const map = {};
             statsEntries.forEach(([uid, s]) => {
                 if (s) map[uid] = s;
@@ -109,35 +145,23 @@ const TeacherClassDashboard = () => {
             setStatsByUserId(map);
             setLoadState(list.length ? 'ok' : 'empty');
         } catch (e) {
-            setLoadState('error');
+            if (!stale()) setLoadState('error');
         }
-    };
-
-    useEffect(() => {
-        fetchRoster();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    const downloadCsv = async (path, filename) => {
-        try {
-            const res = await authFetch(`${API_BASE}${path}`);
-            if (!res.ok) { alert('Export failed. Make sure you are signed in as a teacher.'); return; }
-            const blob = await res.blob();
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = filename;
-            a.click();
-            window.URL.revokeObjectURL(url);
-        } catch {
-            alert('Export failed.');
-        }
-    };
+    // Only the class changes who is on the roster; the dates leave it alone.
+    useEffect(() => {
+        loadRoster(filters.classId);
+    }, [loadRoster, filters.classId]);
 
-    const exportCsv = () => downloadCsv('/api/analytics/students.csv', 'students_analytics.csv');
-    const exportProgressCsv = () => downloadCsv('/api/analytics/progress.csv', 'progress_pre_post.csv');
-    const exportSessionsCsv = () => downloadCsv('/api/analytics/sessions.csv', 'sessions.csv');
-    const exportTranslationCsv = () => downloadCsv('/api/analytics/translation-items.csv', 'translation_answers.csv');
+    useEffect(() => {
+        loadProgress(filters);
+    }, [loadProgress, filters]);
+
+    const refresh = () => {
+        loadRoster(filters.classId);
+        loadProgress(filters);
+    };
 
     const rows = useMemo(() => {
         const built = students.map((s) => {
@@ -247,22 +271,14 @@ const TeacherClassDashboard = () => {
                     </Box>
                     <Stack direction="row" spacing={1}>
                         <Tooltip title="Refresh">
-                            <IconButton onClick={fetchRoster} sx={{ border: '1.5px solid', borderColor: 'primary.main', color: 'primary.main' }}>
+                            <IconButton aria-label="Refresh" onClick={refresh} sx={{ border: '1.5px solid', borderColor: 'primary.main', color: 'primary.main' }}>
                                 <RefreshIcon />
                             </IconButton>
                         </Tooltip>
-                        <Tooltip title="Export CSV">
-                            <Button
-                                variant="outlined"
-                                startIcon={<DownloadIcon />}
-                                onClick={exportCsv}
-                                sx={{ borderColor: 'primary.main', color: 'primary.main', textTransform: 'none' }}
-                            >
-                                Export CSV
-                            </Button>
-                        </Tooltip>
                     </Stack>
                 </Stack>
+
+                <AnalyticsReportBar filters={filters} onChange={setFilters} cohorts={cohorts} timeZone={timeZone} />
 
                 {/* Stat Grid */}
                 <Box
@@ -325,41 +341,17 @@ const TeacherClassDashboard = () => {
                                     Cohort improvement per game mode (students who completed both a pre-test and a post-test).
                                 </Typography>
                             </Box>
-                            <Stack direction="row" spacing={1} sx={{ flexShrink: 0 }}>
-                                <Button
-                                    variant="outlined"
-                                    startIcon={<DownloadIcon />}
-                                    onClick={exportProgressCsv}
-                                    sx={{ borderColor: 'primary.main', color: 'primary.main', textTransform: 'none' }}
-                                >
-                                    Export Progress CSV
-                                </Button>
-                                <Tooltip title="Every Pre-Test, Practice round and Post-Test, one row per session">
-                                    <Button
-                                        variant="outlined"
-                                        startIcon={<DownloadIcon />}
-                                        onClick={exportSessionsCsv}
-                                        sx={{ borderColor: 'primary.main', color: 'primary.main', textTransform: 'none' }}
-                                    >
-                                        Export Sessions CSV
-                                    </Button>
-                                </Tooltip>
-                                <Tooltip title="Every Translation Terminal prompt shown: what the student typed, the result, the time and the first wrong token">
-                                    <Button
-                                        variant="outlined"
-                                        startIcon={<DownloadIcon />}
-                                        onClick={exportTranslationCsv}
-                                        sx={{ borderColor: 'primary.main', color: 'primary.main', textTransform: 'none' }}
-                                    >
-                                        Export Translation Answers CSV
-                                    </Button>
-                                </Tooltip>
-                            </Stack>
                         </Stack>
 
-                        {progress.every((g) => g.studentsAssessed === 0) ? (
+                        {progressFailed ? (
+                            <Typography variant="body2" sx={{ color: 'error.main', py: 2 }}>
+                                Couldn't load the Pre-Test and Post-Test progress. Try Refresh.
+                            </Typography>
+                        ) : progress.every((g) => g.studentsAssessed === 0) ? (
                             <Typography variant="body2" sx={{ color: 'text.secondary', fontStyle: 'italic', py: 2 }}>
-                                No pre/post results yet. Improvement appears once students complete a Pre-Test and a Post-Test in a game mode.
+                                {isFiltered(filters)
+                                    ? 'No student has both a Pre-Test and a Post-Test in a game for the class and dates picked.'
+                                    : 'No pre/post results yet. Improvement appears once students complete a Pre-Test and a Post-Test in a game mode.'}
                             </Typography>
                         ) : (
                             <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
@@ -441,7 +433,7 @@ const TeacherClassDashboard = () => {
                         )}
                         {loadState === 'empty' && (
                             <Typography sx={{ color: 'text.secondary', textAlign: 'center', py: 4 }}>
-                                No students have signed up yet.
+                                {filters.classId ? 'No students have joined this class yet.' : 'No students have signed up yet.'}
                             </Typography>
                         )}
                         {loadState === 'ok' && (

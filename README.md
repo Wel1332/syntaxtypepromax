@@ -1,630 +1,243 @@
-# SyntaxType - Educational Typing Platform
+# SyntaxType
 
-An educational typing practice platform built with Spring Boot and React, featuring multiple typing games, lesson management, and user progress tracking.
+[![CI](https://github.com/Wel1332/syntaxtypepromax/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Wel1332/syntaxtypepromax/actions/workflows/ci.yml)
+
+A typing-based, gamified e-learning platform for C programming. Students practise C syntax in three study games, take a Pre-Test and a Post-Test, and climb the leaderboards. Teachers run classes, author game content, and export the results for analysis.
+
+SyntaxType v2 continues an earlier falling-block typing engine. It is the capstone project of Team 63, College of Computer Studies, Cebu Institute of Technology – University.
+
+- **Live app:** https://syntaxtypepromax.vercel.app
+- **Backend API:** https://syntaxtype-backend.onrender.com (smoke check: `GET /api/leaderboards/global`)
+- **Requirements and design:** [docs/SRS.md](docs/SRS.md), [docs/SDD.md](docs/SDD.md)
+
+> **The first request after a quiet spell can take up to two minutes.** The backend runs on Render's free plan, which puts the service to sleep after about 15 minutes without traffic. If sign-in seems to hang, wait and try again.
+
+## Contents
+
+- [Features](#features)
+- [Trying it out](#trying-it-out)
+- [Tech stack](#tech-stack)
+- [Architecture](#architecture)
+- [Project structure](#project-structure)
+- [Running it locally](#running-it-locally)
+- [Configuration](#configuration)
+- [Testing](#testing)
+- [Deployment](#deployment)
+- [Contributing](#contributing)
+- [Known limitations](#known-limitations)
+- [Team](#team)
 
 ## Features
 
-### Typing Games
-Eight unique game modes to practice and improve typing skills:
+### Study games
 
-| Game | Description | Focus |
-|------|-------------|-------|
-| **Typing Test** | Complete code snippets by filling in blanks | Code accuracy |
-| **Falling Words** | Type falling words before they reach the bottom | Speed |
-| **Galaxy Game** | Space shooter game with typing challenges | Fun practice |
-| **Grid Game** | Find and type words in a letter grid | Vocabulary |
-| **Bookworm** | Build valid words from random letters | Word building |
-| **Crossword** | Classic crossword puzzle gameplay | Pattern recognition |
-| **Four Pics** | Guess and type the word shown in four pictures | Association |
-| **Syntax Saver** | Fix buggy code snippets by typing corrections | Programming |
+| Game | What the student does | What is measured |
+|---|---|---|
+| **Falling Code** (Bug Smasher) | Types falling C lines before they land. Some lines carry a bug that must be typed correctly, not copied. | WPM, accuracy, and missed bugs by error category |
+| **Syntax Sniper** | Fills punctuation blanks (`;`, `{`, `(`, `,` …) in C code, one keystroke each, against the clock. Four difficulty tiers with automatic promotion. | Keystroke accuracy, keystrokes per minute, time per blank |
+| **Translation Terminal** | Writes C code from a plain-English prompt in an RPG battle. Answers are checked on the server and never sent to the browser. Practice shows the first mismatched token. | Correct prompts, time per prompt (20-second limit) |
 
-### Leaderboards
-- Global rankings across all games
-- Game-specific leaderboards with filtering
-- Personal best tracking with WPM and accuracy metrics
-- Combined score calculation: `WPM × Accuracy × 1.5` (for accuracy > 95%)
+### Study flow (Pre-Test → Practice → Post-Test)
 
-### User Management
-- Role-based accounts: Students, Teachers, Administrators
-- JWT authentication
-- Progress tracking per user
+- Each study game has a **Pre-Test**, **Practice** rounds and a **Post-Test**.
+- The Post-Test unlocks after 10 Practice rounds. The server enforces the order, not just the browser.
+- The Pre-Test and Post-Test use a **fixed, labelled item set**, so every student sees the same test.
+- Each session stores its number, time, correct and wrong counts, and game-specific measures.
+- Scores that fail to send (offline, server asleep) are **kept on the device and resent**. A resend never saves a session twice.
+- The typing input **keeps keyboard focus** during a round, so keys are not lost when focus slips.
 
-### Lesson System
-- Teachers can create custom lessons
-- Quiz functionality with multiple question types
-- Syntax highlighting for code content
+### For teachers
 
-## Tech Stack
+- **My Classes:** create a class and share its code. Students join with the code.
+- **Class challenges:** set items for one class, with an optional attempt limit. Results download as CSV.
+- **Class dashboard:** filter by class and date. Export progress, sessions, drills and Translation answers as CSV, or a summary as PDF.
+- **Content Manager:** edit Falling Code lines, Syntax Sniper drills and Translation prompts, including other accepted answers, without changing code.
+- **Student accounts:** reset a forgotten password. The student gets a temporary one and must change it at sign-in.
+
+### For everyone
+
+- Global and per-game **leaderboards**, ranked by a Combined Score built from WPM and accuracy (Syntax Sniper ranks by raw score).
+- **Achievements**, a **profile** with personal statistics, **dark and light themes**, and **change password**.
+- Admins manage all accounts in **Manage Users** (create teachers, view and edit profiles, reset passwords, delete).
+
+The inherited games (Typing Test, Galaxy, Logic Puzzles, Grid, Bookworm, Quiz) are still in the code but are **locked** for the study. Delete a game's entry from `LOCKED_GAMES` in [`frontend/src/shared/games/gameLocks.js`](frontend/src/shared/games/gameLocks.js) to unlock it.
+
+## Trying it out
+
+1. Open https://syntaxtypepromax.vercel.app and choose **Sign up**. Every new sign-up is a student account.
+2. Fill in the profile form (name, course, year, class and section).
+3. On the dashboard, open a study game and take its **Pre-Test**, then play Practice rounds.
+
+Teacher and admin accounts can't sign up. An admin creates a teacher account in **Manage Users** with a temporary password, and the teacher sets their own at first sign-in. To try the teacher side, ask the team for an account.
+
+The live site holds the research study's data. If you explore as a student, use a section name such as `DEMO`, so the team can leave your sessions out of the analysis.
+
+## Tech stack
 
 | Layer | Technology |
-|-------|------------|
-| Backend | Spring Boot 3.4.4, Java 17 |
-| Frontend | React 18.2.0, React Router 6, Material UI |
-| Database | PostgreSQL 14+ (via JPA/Hibernate) |
-| Authentication | JWT (HS256) |
-| Build | Maven 3.8+ (backend), npm (frontend) |
-| Deployment | Vercel (frontend), Railway/Render (backend) |
-
-## Screenshots
-
-> TODO: Add screenshots of each game mode and the leaderboard
-
-<!---
-Insert screenshots here:
-- Leaderboard page
-- Typing test gameplay
-- Galaxy game
-- Admin dashboard
--->
-
-## Installation
-
-### Prerequisites
-
-| Tool | Version | Notes |
-|------|---------|-------|
-| Java | 17+ | Required for Spring Boot |
-| Node.js | 18+ | Required for React |
-| PostgreSQL | 14+ | Database |
-| Maven | 3.8+ | Backend build |
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/Daniel-Stephende5/syntaxtype-deploy.git
-cd syntaxtype-deploy
-```
-
-### 2. Database Setup
-
-```bash
-# Create PostgreSQL database
-psql -U postgres
-CREATE DATABASE syntaxtype;
-\q
-
-# Update application.properties with your credentials
-# See Configuration section below
-```
-
-### 3. Backend Setup
-
-```bash
-cd backend
-
-# Configure environment variables
-cp src/main/resources/application.properties.example src/main/resources/application.properties
-# Edit application.properties with your database credentials
-
-# Run the application
-mvn spring-boot:run
-```
-
-The backend runs on `http://localhost:8080`.
-
-### 4. Frontend Setup
-
-```bash
-cd frontend
-
-# Install dependencies
-npm install
-
-# Create .env file
-echo "REACT_APP_API_BASE_URL=http://localhost:8080" > .env
-
-# Start development server
-npm start
-```
-
-The frontend runs on `http://localhost:3000`.
-
-### Docker Setup (Alternative)
-
-```bash
-# Backend with Docker
-cd backend
-docker build -t syntaxtype-backend .
-docker run -p 8080:8080 --env-file .env syntaxtype-backend
-
-# Frontend with Docker
-cd frontend
-docker build -t syntaxtype-frontend .
-docker run -p 3000:3000 syntaxtype-frontend
-```
-
-### Troubleshooting
-
-| Issue | Solution |
-|-------|----------|
-| `npm install` fails | Clear npm cache: `npm cache clean --force` |
-| CORS errors | Ensure backend CORS is configured for frontend URL |
-| Database connection failed | Verify PostgreSQL is running and credentials are correct |
-| JWT errors | Ensure `JWT_SECRET` is set and at least 32 characters |
-| Port already in use | Change port in `application.properties` or kill the process |
-
-## Database
-
-PostgreSQL with JPA/Hibernate (auto-creates tables on startup).
-
-See [DATABASE.md](DATABASE.md) for full schema documentation including:
-- All 20+ tables and columns
-- Entity relationships
-- Schema diagram
-- Normalization notes
-
-## Configuration
-
-### Environment Variables
-
-Create a `.env` file or set these environment variables:
-
-**Backend (`backend/.env`):**
-```env
-DB_URL=jdbc:postgresql://localhost:5432/syntaxtype
-DB_USERNAME=postgres
-DB_PASSWORD=your_password_here
-JWT_SECRET=your_256_bit_secret_key_here_at_least_32_characters
-JWT_EXPIRATION=900000
-CORS_ORIGINS=http://localhost:3000
-```
-
-**Frontend (`frontend/.env`):**
-```env
-REACT_APP_API_BASE_URL=http://localhost:8080
-```
-
-### Application Properties
-
-Key configurations in `backend/src/main/resources/application.properties`:
-
-```properties
-# Database
-spring.datasource.url=${DB_URL}
-spring.datasource.username=${DB_USERNAME}
-spring.datasource.password=${DB_PASSWORD}
-
-# JWT
-jwt.secret=${JWT_SECRET}
-jwt.expiration=${JWT_EXPIRATION:900000}
-
-# CORS
-cors.origins=${CORS_ORIGINS:http://localhost:3000}
-```
-
-## API Documentation
-
-### Authentication
-
-#### Register User
-```http
-POST /api/auth/register
-Content-Type: application/json
-
-{
-  "username": "student1",
-  "email": "student1@example.com",
-  "password": "securePassword123",
-  "role": "STUDENT"
-}
-
-Response (201):
-{
-  "id": 1,
-  "username": "student1",
-  "email": "student1@example.com",
-  "role": "STUDENT"
-}
-```
-
-#### Login
-```http
-POST /api/auth/login
-Content-Type: application/json
-
-{
-  "username": "student1",
-  "password": "securePassword123"
-}
-
-Response (200):
-{
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "type": "Bearer",
-  "username": "student1",
-  "role": "STUDENT"
-}
-```
-
-### Leaderboards
-
-#### Get Global Leaderboard
-```http
-GET /api/leaderboards/global?metric=wpm
-GET /api/leaderboards/global?metric=accuracy
-GET /api/leaderboards/global?metric=combined
-
-Response (200):
-{
-  "entries": [
-    {
-      "rank": 1,
-      "username": "toptypist",
-      "wpm": 120,
-      "accuracy": 98,
-      "combinedScore": 176.4,
-      "gameName": "TYPING_TESTS",
-      "dateAchieved": "2026-03-25T10:30:00"
-    }
-  ],
-  "total": 150
-}
-```
-
-#### Get Game-Specific Leaderboard
-```http
-GET /api/leaderboards/game/TYPING_TESTS?metric=combined
-
-Response (200):
-{
-  "entries": [...],
-  "total": 50
-}
-```
-
-#### Get User's Rankings
-```http
-GET /api/leaderboards/user/1
-Authorization: Bearer {token}
-
-Response (200):
-{
-  "rankings": [
-    {
-      "gameName": "TYPING_TESTS",
-      "bestWpm": 95,
-      "bestAccuracy": 97,
-      "combinedScore": 138.3,
-      "rank": 12
-    }
-  ]
-}
-```
-
-### Score Submission
-
-#### Submit Score
-```http
-POST /api/scores/{category}
-Authorization: Bearer {token}
-Content-Type: application/json
-
-{
-  "wpm": 85,
-  "accuracy": 96,
-  "score": 816,
-  "timeSpent": 120
-}
-
-Response (200):
-{
-  "success": true,
-  "isNewBest": true,
-  "rank": 5
-}
-```
-
-**Valid Categories:**
-- `TYPING_TESTS`
-- `FALLING_WORDS`
-- `GALAXY`
-- `GRID`
-- `BOOKWORM`
-- `CROSSWORD`
-- `FOUR_PICS`
-- `SYNTAX_SAVER`
-
-### Error Responses
-
-| Status | Meaning | Response |
-|--------|---------|----------|
-| 400 | Bad Request | `{"error": "Invalid category"}` |
-| 401 | Unauthorized | `{"error": "Invalid or expired token"}` |
-| 403 | Forbidden | `{"error": "Access denied"}` |
-| 404 | Not Found | `{"error": "Resource not found"}` |
-| 500 | Server Error | `{"error": "Internal server error"}` |
-
-## Project Structure
-
-```
-syntaxtype-deploy/
-├── backend/                         # Spring Boot backend
-│   ├── src/main/java/com/syntaxtype/demo/
-│   │   ├── Controller/              # REST API endpoints
-│   │   │   ├── auth/                # Authentication endpoints
-│   │   │   ├── lessons/             # Lesson & score endpoints
-│   │   │   └── statistics/          # Leaderboard endpoints
-│   │   ├── Service/                 # Business logic
-│   │   ├── Repository/              # Data access (JPA)
-│   │   ├── Entity/                  # JPA entities & enums
-│   │   ├── DTO/                     # Request/Response DTOs
-│   │   ├── Security/                # JWT & security config
-│   │   └── Exception/               # Exception handlers
-│   └── src/main/resources/
-│       └── application.properties   # App configuration
-├── frontend/                        # React frontend
-│   ├── public/                      # Static assets
-│   └── src/
-│       ├── api/                     # API client
-│       ├── components/              # Reusable UI components
-│       ├── hooks/                   # Custom React hooks
-│       ├── pages/                   # Page components
-│       │   ├── GalaxyGame/          # Game-specific components
-│       │   └── ...
-│       ├── utils/                   # Utility functions
-│       └── App.js                   # Main app & routing
-├── .planning/                       # Project planning docs
-├── docker-compose.yml               # Docker setup
-└── README.md
-```
-
-## Development
-
-### Running Tests
-
-**Backend:**
-```bash
-cd backend
-
-# Run all tests
-mvn test
-
-# Run specific test class
-mvn test -Dtest=LeaderboardServiceTest
-
-# Run with coverage
-mvn test jacoco:report
-# Report at: target/site/jacoco/index.html
-```
-
-**Frontend:**
-```bash
-cd frontend
-
-# Run tests (watch mode)
-npm test
-
-# Run tests once
-npm test -- --watchAll=false
-
-# Run with coverage
-npm test -- --coverage --watchAll=false
-```
-
-**Test Types:**
-
-| Layer | Type | Coverage |
-|-------|------|----------|
-| Backend | Unit Tests | Service layer |
-| Backend | Integration Tests | API endpoints |
-| Frontend | Unit Tests | Hooks & utils |
-| Frontend | Component Tests | UI components |
-
-### Building for Production
-
-```bash
-# Backend
-cd backend
-mvn clean package -DskipTests
-# JAR at: target/demo-0.0.1-SNAPSHOT.jar
-java -jar target/demo-0.0.1-SNAPSHOT.jar
-
-# Frontend
-cd frontend
-npm run build
-# Build at: build/
-# Serve with: npx serve -s build -l 3000
-```
-
-## Deployment
-
-### Frontend (Vercel)
-
-1. Connect GitHub repository to Vercel
-2. Configure environment variables:
-   ```
-   REACT_APP_API_BASE_URL=https://your-backend-url.com
-   ```
-3. Deploy automatically on push to main
-
-### Backend (Railway/Render)
-
-1. Create new Rails/Render project
-2. Connect repository
-3. Set environment variables:
-   ```
-   DB_URL=<railway-postgres-url>
-   DB_USERNAME=<username>
-   DB_PASSWORD=<password>
-   JWT_SECRET=<your-secret>
-   CORS_ORIGINS=https://your-frontend.vercel.app
-   ```
-4. Deploy branch `main`
-
-### Docker
-
-```bash
-# Build and run with docker-compose
-docker-compose up -d
-
-# Scale backend
-docker-compose up -d --scale backend=3
-```
-
-## Contributing
-
-### Workflow
-
-This project uses the **GSD (Get Shit Done)** workflow:
-
-1. **Discuss** - Create issue or discuss in team
-2. **Plan** - Create `.planning/phases/Xy-PLAN.md`
-3. **Execute** - Implement with atomic commits
-4. **Verify** - Run tests and verify builds
-
-### Branch Naming
-
-```
-feature/leaderboard-backend
-fix/typo-in-readme
-refactor/score-service
-docs/api-documentation
-```
-
-### Commit Messages
-
-Follow conventional commits:
-
-```
-feat: add leaderboard endpoints
-fix: resolve null pointer in score submission
-docs: update API documentation
-refactor: simplify leaderboard calculation
-test: add unit tests for score service
-```
-
-### Pull Request Process
-
-1. Create feature branch from `main`
-2. Make atomic, well-documented commits
-3. Ensure all tests pass
-4. Update documentation if needed
-5. Request review
-6. Squash merge after approval
-
-### Code Style
-
-**Backend (Java):**
-- Follow Spring Boot conventions
-- Use Lombok for boilerplate
-- Prefer constructor injection
-- Add JavaDoc for public methods
-
-**Frontend (React):**
-- Functional components with hooks
-- PropTypes for component props
-- ES6+ syntax
-- Prettier for formatting
-
-## Changelog
-
-### v1.0 (2026-03-25)
-
-**Phase 1-3 Complete**
-
-- ✅ Leaderboard system with global and game-specific rankings
-- ✅ Combined score calculation with accuracy bonus
-- ✅ All 8 games integrated with score submission
-- ✅ Role-based user management
-- ✅ Lesson and quiz system
-- ✅ JWT authentication
-- ✅ React 18 with Material UI frontend
-- ✅ PostgreSQL database with optimized queries
-
-## FAQ
-
-### General
-
-**Q: How do I create an account?**
-A: Navigate to `/register` or use the Register button on the login page.
-
-**Q: What roles are available?**
-A: `STUDENT`, `TEACHER`, `ADMIN`. Students can play games, Teachers can create lessons, Admins manage users.
-
-**Q: How is the combined score calculated?**
-A: `WPM × (Accuracy/100) × 1.5` if accuracy > 95%, otherwise `WPM × (Accuracy/100)`.
-
-### Technical
-
-**Q: Why isn't my score saving?**
-A: Ensure you're logged in. Scores only save for authenticated users.
-
-**Q: The leaderboard isn't updating.**
-A: Scores update when you beat your personal best. Check the `isNewBest` response.
-
-**Q: CORS errors in development.**
-A: Ensure backend's `application.properties` has `cors.origins=http://localhost:3000`.
-
-**Q: Database connection failed.**
-A: Verify PostgreSQL is running and credentials in `application.properties` are correct.
-
-**Q: JWT token expired.**
-A: Re-login to get a new token. Tokens expire after 15 minutes by default.
-
-### Games
-
-**Q: Can I replay a game to improve my score?**
-A: Yes! Each game completion allows score submission. Only your best score counts for leaderboards.
-
-**Q: How do I see all my scores?**
-A: Navigate to the Leaderboard and filter by "My Scores" or visit `/api/leaderboards/user/{yourId}`.
+|---|---|
+| Frontend | React 18, React Router 7, Material UI 7, Axios (Create React App) |
+| Backend | Java 17, Spring Boot 3.4 (Web, Security, Data JPA, Cache), JJWT 0.12, Caffeine, OpenPDF, springdoc-openapi |
+| Database | PostgreSQL on Supabase (production), H2 in memory (tests) |
+| Auth | Stateless JWT (HMAC-SHA256), BCrypt password hashes, role-based access (STUDENT, TEACHER, ADMIN) |
+| Hosting | Vercel (frontend), Render web service from a Docker image (backend), Supabase (database) |
+| CI | GitHub Actions: backend tests, frontend tests and production build on every push and pull request |
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                         Frontend (React)                         │
-│   ┌─────────┐  ┌─────────┐  ┌─────────┐  ┌─────────────────┐  │
-│   │  Games  │  │Lessons  │  │Profile  │  │  Leaderboards   │  │
-│   └────┬────┘  └────┬────┘  └────┬────┘  └────────┬────────┘  │
-│        │            │            │                 │            │
-│        └────────────┴────────────┴─────────────────┘            │
-│                           │                                      │
-│                    REST API Client                               │
-└───────────────────────────┼───────────────────────────────────────┘
-                            │ HTTPS
-┌───────────────────────────┼───────────────────────────────────────┐
-│                    Backend (Spring Boot)                          │
-│                           │                                        │
-│   ┌──────────────────────┴──────────────────────┐               │
-│   │              Security (JWT Filter)            │               │
-│   └──────────────────────┬──────────────────────┘               │
-│                          │                                        │
-│   ┌──────────┐  ┌────────┴───────┐  ┌──────────┐             │
-│   │   Auth   │  │   Controllers  │  │ Services  │             │
-│   │ Controller│  │                │  │           │             │
-│   └──────────┘  └────────┬───────┘  └─────┬─────┘             │
-│                          │                  │                    │
-│                    ┌─────┴──────┐    ┌─────┴─────┐             │
-│                    │  Leaderboard │    │   Score   │             │
-│                    │   Service    │    │  Service  │             │
-│                    └──────┬──────┘    └─────┬─────┘             │
-│                           │                  │                    │
-└───────────────────────────┼──────────────────┼────────────────────┘
-                            │                  │
-                     ┌──────┴──────────────────┴──────┐
-                     │      PostgreSQL Database        │
-                     │  ┌────────┐  ┌─────────────┐  │
-                     │  │ Scores │  │ Leaderboard  │  │
-                     │  └────────┘  └─────────────┘  │
-                     │  ┌────────┐  ┌─────────────┐  │
-                     │  │  Users │  │   Lessons    │  │
-                     │  └────────┘  └─────────────┘  │
-                     └─────────────────────────────────┘
+```text
+ Browser ── HTTPS ──▶ Vercel: React single-page app (static build)
+    │
+    └──── HTTPS + JWT ──▶ Render: Spring Boot API (Docker, port $PORT)
+                               │   JwtAuthFilter → controllers → services → JPA
+                               │   Caffeine cache (leaderboards, 30 s)
+                               └── JDBC (TLS) ──▶ Supabase PostgreSQL
 ```
 
-## License
+- The frontend is a static build. It calls the API at `REACT_APP_API_BASE_URL`, or at the URL in `public/config.js` when that is set. Changing `config.js` on the deployed site repoints it without a rebuild.
+- The backend is stateless. Every request carries a JWT, which is checked against the account on each request, so a password change signs out old sessions.
+- Gameplay runs in the browser. Only Translation Terminal calls the server during a round, to show and check each prompt.
 
-This project is part of a capstone/academic project.
+## Project structure
 
-## Acknowledgments
+```text
+.
+├── backend/                     Spring Boot API (Maven)
+│   ├── Dockerfile               Two-stage build used by Render
+│   └── src/main/java/com/syntaxtype/demo/
+│       ├── core/                config, security (JWT filter, CORS), enums, errors, utils
+│       └── features/            auth, user, classroom, statistics (scores, leaderboards,
+│                                analytics), gamecontent, translation, lesson, junction
+├── frontend/                    React app (Create React App)
+│   ├── public/config.js         Runtime API URL override (no rebuild needed)
+│   ├── vercel.json              SPA rewrites for Vercel
+│   └── src/
+│       ├── app/                 routes and layout (navbar, route guards, locked games)
+│       ├── features/            one folder per feature: auth, falling-code, syntax-sniper,
+│       │                        translation-terminal, teacher, admin, leaderboard, …
+│       └── shared/              API clients and score outbox, assessment rules, auth, theme
+├── docs/                        SRS and SDD
+├── render.yaml                  Render blueprint (backend service and its variables)
+└── .github/workflows/ci.yml     CI pipeline
+```
 
-- **Spring Boot** - Backend framework
-- **React** - Frontend library
-- **Material UI** - Component library
-- **PostgreSQL** - Database
-- Inspired by typing platforms like **Keybr** and **Typing.com**
+## Running it locally
 
----
+### Prerequisites
 
-*Last updated: 2026-03-25*
+- Java 17 (the Maven wrapper is included, so Maven itself is optional)
+- Node.js 18 or later (CI uses Node 24)
+- A PostgreSQL database **you can afford to lose**: a local Postgres or a separate Supabase project
+
+> **Never point a local backend at the production database.** It holds the study's research data, and a local run writes to whatever `DB_URL` names.
+
+### 1. Clone
+
+```bash
+git clone https://github.com/Wel1332/syntaxtypepromax.git
+cd syntaxtypepromax
+```
+
+### 2. Backend (http://localhost:8080)
+
+```bash
+cd backend
+cp src/main/resources/secret.properties.example src/main/resources/secret.properties
+# Fill in DB_URL, DB_PASSWORD, JWT_SECRET and ADMIN_PASSWORD (see Configuration).
+# secret.properties is gitignored. Environment variables with the same names work too.
+./mvnw spring-boot:run          # Windows: mvnw.cmd spring-boot:run
+```
+
+Hibernate creates and updates the tables on start (`ddl-auto=update`). On the first start the app creates an admin account from `ADMIN_USERNAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Sign in with that email and password.
+
+### 3. Frontend (http://localhost:3000)
+
+```bash
+cd frontend
+npm ci
+npm start
+```
+
+`frontend/.env` already sets `REACT_APP_API_BASE_URL=http://localhost:8080`.
+
+## Configuration
+
+Set these as environment variables (Render) or in `backend/src/main/resources/secret.properties` (local). Never commit real values.
+
+### Backend
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `DB_URL` | Yes | JDBC URL of the PostgreSQL database |
+| `DB_USERNAME` | Yes | Database user |
+| `DB_PASSWORD` | Yes | Database password |
+| `JWT_SECRET` | Yes | JWT signing key, at least 32 bytes (`openssl rand -base64 48`). Changing it signs everyone out. |
+| `ADMIN_PASSWORD` | Yes | Password of the bootstrap admin. Used only when that admin does not exist yet. |
+| `ADMIN_USERNAME`, `ADMIN_EMAIL` | No | Bootstrap admin's username and sign-in email |
+| `FRONTEND_URL` | Production | Frontend origin(s) allowed by CORS, comma-separated, no trailing slash |
+| `JWT_EXPIRATION` | No | Token lifetime in ms (default 12 hours) |
+| `PORT` | No | HTTP port (Render sets it; default 8080) |
+| `LOG_LEVEL_APP`, `LOG_LEVEL_SECURITY`, `LOG_LEVEL_WEB_FILTER`, `LOG_LEVEL_CATALINA` | No | Log levels |
+
+### Frontend
+
+| Variable | Purpose |
+|---|---|
+| `REACT_APP_API_BASE_URL` | Backend origin, baked in at build time (no trailing slash) |
+| `apiBaseUrl` in `public/config.js` | Optional runtime override of the above; leave empty to use the build value |
+
+## Testing
+
+```bash
+cd backend && ./mvnw test                          # JUnit 5 + MockMvc on in-memory H2; no database needed
+cd frontend && npm test -- --watchAll=false        # Jest + React Testing Library
+cd frontend && npm run build                       # production build, as CI runs it
+```
+
+The backend tests run under the `test` profile on in-memory H2, so they never touch a real database. CI runs all three commands on every push and pull request.
+
+## Deployment
+
+Merging to `main` deploys automatically: the frontend on every merge, and the backend when files under `backend/` change.
+
+| Part | Host | How it deploys |
+|---|---|---|
+| Frontend | Vercel project, root directory `frontend` | Vercel's GitHub integration builds every push. `main` goes to production, and other branches get preview URLs. Set `REACT_APP_API_BASE_URL` in the project's environment variables. |
+| Backend | Render web service `syntaxtype-backend` | Defined in [`render.yaml`](render.yaml): Docker build from `backend/`, region Singapore, health check `/api/leaderboards/global`. Auto-deploys when a push to `main` changes `backend/`. Set the secret variables in the Render dashboard. |
+| Database | Supabase PostgreSQL | Managed. The schema is updated by Hibernate when the backend starts. |
+
+**Release checklist**
+
+1. Open a pull request, and wait for CI to pass and for the Vercel preview to build.
+2. Merge to `main`.
+3. When a change touches both halves, let Render finish deploying the backend before relying on the new frontend. New columns are nullable, so an older frontend keeps working with a newer backend.
+4. Smoke check: open the live app, sign in, and make sure `GET /api/leaderboards/global` returns 200.
+5. Roll back by redeploying the previous deployment in Vercel or Render, or by reverting the merge commit.
+
+## Contributing
+
+1. Branch from `main`: `feat/…`, `fix/…` or `docs/…`.
+2. Keep each pull request to one change, with tests.
+3. Open the pull request against **this** repository: `https://github.com/Wel1332/syntaxtypepromax/compare/main...<branch>`. The repository is a fork, so GitHub's default "pull/new" link opens it against the upstream repository instead.
+4. CI must pass before merging.
+
+## Known limitations
+
+- **Cold starts:** the free Render plan sleeps the backend when idle (see the note at the top).
+- **Locked games:** the inherited games are locked for the study, and some of them are not maintained.
+- **Bug Smasher class challenges** can be created but not yet played.
+- **Measures changed in December 2026:** Falling Code WPM and Syntax Sniper accuracy are now calculated differently. Data saved before that cannot be compared directly with newer data.
+- **Translation tests can be restarted** before saving. There is no resume yet, and no cap on rounds started.
+- **Admins can't reset another admin's password.** Each admin changes their own at `/account/password`.
+
+## Team
+
+Team 63, College of Computer Studies, Cebu Institute of Technology – University
+
+- Abalorio, Noel Keth V.
+- Ano-os, Iesus Rey A.
+- Cararag, Trisha Raye
+- Lapina, Honey Fate
+- Labajo, Cris Angelo
+
+SyntaxType v2 builds on the original SyntaxType platform by its earlier contributors, whose work is kept in this repository's history.

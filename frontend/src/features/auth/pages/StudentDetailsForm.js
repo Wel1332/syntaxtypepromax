@@ -1,30 +1,26 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-// IMPORTANT: Please ensure these paths are correct relative to StudentDetailsForm.js (src/pages/StudentDetailsForm.js)
-// and that the files exist in src/utils/ with the correct casing.
 import { API_BASE } from '../../../shared/api/client';
 import { getAuthToken } from '../../../shared/auth/AuthUtils';
 import { getUserId, getUserRole } from '../../../shared/auth/JwtUtils';
 import { isFilled } from '../../../shared/auth/profileCompleteness';
-
-// Material-UI Imports
-import {
-    Container,
-    Box,
-    Typography,
-    TextField,
-    Button,
-    Alert,
-    CircularProgress
-} from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
+import PersonIcon from '@mui/icons-material/Person';
+import EmailIcon from '@mui/icons-material/Email';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
+import StairsIcon from '@mui/icons-material/Stairs';
+import ClassIcon from '@mui/icons-material/Class';
+import GroupsIcon from '@mui/icons-material/Groups';
+import SaveIcon from '@mui/icons-material/Save';
+import AuthCard from '../components/AuthCard';
+import IconTextField from '../components/IconTextField';
 
 const StudentDetailsForm = () => {
     const navigate = useNavigate();
     const [userId, setUserId] = useState(null);
     const [userRole, setUserRole] = useState(null);
 
-    // States for Student entity fields
     const [firstName, setFirstName] = useState('');
     const [lastName, setLastName] = useState('');
     const [universityEmail, setUniversityEmail] = useState('');
@@ -35,7 +31,7 @@ const StudentDetailsForm = () => {
 
     const [message, setMessage] = useState({ text: '', type: '' });
     const [loading, setLoading] = useState(false);
-    const [errors, setErrors] = useState({}); // State to hold validation errors
+    const [errors, setErrors] = useState({});
 
     useEffect(() => {
         const token = getAuthToken();
@@ -71,7 +67,7 @@ const StudentDetailsForm = () => {
         setMessage({ text: '', type: '' });
 
         if (!validateForm()) {
-            return; // Stop if validation fails
+            return;
         }
 
         setLoading(true);
@@ -121,175 +117,119 @@ const StudentDetailsForm = () => {
         );
     }
 
+    const pair = { direction: { xs: 'column', sm: 'row' }, spacing: 2 };
+
     return (
-        <Container
-            component="main"
-            maxWidth="sm"
-            sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: '100vh',
-                bgcolor: 'background.default',
-                padding: '1rem',
-            }}
+        <AuthCard
+            title="Complete your"
+            highlight="profile"
+            subtitle="A few details so your teacher can find you in class."
+            maxWidth={560}
         >
-            <Box
-                sx={{
-                    bgcolor: 'background.paper',
-                    padding: '2rem',
-                    borderRadius: '0.5rem',
-                    boxShadow: 3,
-                    width: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                }}
-            >
-                <Typography
-                    component="h1"
-                    variant="h5"
-                    sx={{
-                        fontWeight: 'bold',
-                        textAlign: 'center',
-                        marginBottom: '1.5rem',
-                        color: 'text.primary',
-                    }}
-                >
-                    Complete Your Student Profile
-                </Typography>
+            {message.text && (
+                <Alert severity={message.type === 'success' ? 'success' : 'error'} sx={{ width: '100%' }}>
+                    {message.text}
+                </Alert>
+            )}
 
-                {message.text && (
-                    <Alert
-                        severity={message.type === 'success' ? 'success' : 'error'}
-                        sx={{ width: '100%', marginBottom: '1rem' }}
-                    >
-                        {message.text}
-                    </Alert>
-                )}
-
-                <Box component="form" onSubmit={handleSubmit} noValidate sx={{ mt: 1, width: '100%' }}>
-                    <Typography variant="h6" sx={{ mt: 1, mb: 1, color: 'text.primary' }}>Personal Details</Typography>
-
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
-                        id="firstName"
-                        label="First Name"
-                        name="firstName"
-                        value={firstName}
-                        onChange={(e) => setFirstName(e.target.value)}
-                        variant="outlined"
-                        size="small"
-                        error={!!errors.firstName}
-                        helperText={errors.firstName}
-                    />
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
-                        id="lastName"
-                        label="Last Name"
-                        name="lastName"
-                        value={lastName}
-                        onChange={(e) => setLastName(e.target.value)}
-                        variant="outlined"
-                        size="small"
-                        error={!!errors.lastName}
-                        helperText={errors.lastName}
-                    />
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
+            <Box component="form" onSubmit={handleSubmit} noValidate sx={{ width: '100%' }}>
+                <Stack spacing={2}>
+                    <Stack {...pair}>
+                        <IconTextField
+                            icon={PersonIcon}
+                            id="firstName"
+                            name="firstName"
+                            label="First Name"
+                            autoComplete="given-name"
+                            autoFocus
+                            value={firstName}
+                            onChange={(e) => setFirstName(e.target.value)}
+                            error={!!errors.firstName}
+                            helperText={errors.firstName}
+                        />
+                        <IconTextField
+                            icon={PersonIcon}
+                            id="lastName"
+                            name="lastName"
+                            label="Last Name"
+                            autoComplete="family-name"
+                            value={lastName}
+                            onChange={(e) => setLastName(e.target.value)}
+                            error={!!errors.lastName}
+                            helperText={errors.lastName}
+                        />
+                    </Stack>
+                    <IconTextField
+                        icon={EmailIcon}
                         id="universityEmail"
-                        label="University Email"
                         name="universityEmail"
+                        label="University Email"
+                        type="email"
+                        autoComplete="email"
                         value={universityEmail}
                         onChange={(e) => setUniversityEmail(e.target.value)}
-                        variant="outlined"
-                        size="small"
                         error={!!errors.universityEmail}
                         helperText={errors.universityEmail}
                     />
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
-                        id="course"
-                        label="Course"
-                        name="course"
-                        value={course}
-                        onChange={(e) => setCourse(e.target.value)}
-                        variant="outlined"
-                        size="small"
-                        error={!!errors.course}
-                        helperText={errors.course}
-                    />
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
-                        id="yearLevel"
-                        label="Year Level"
-                        name="yearLevel"
-                        value={yearLevel}
-                        onChange={(e) => setYearLevel(e.target.value)}
-                        variant="outlined"
-                        size="small"
-                        error={!!errors.yearLevel}
-                        helperText={errors.yearLevel}
-                    />
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
-                        id="className"
-                        label="Class Name"
-                        name="className"
-                        value={className}
-                        onChange={(e) => setClassName(e.target.value)}
-                        variant="outlined"
-                        size="small"
-                        error={!!errors.className}
-                        helperText={errors.className}
-                    />
-                    <TextField
-                        margin="normal"
-                        required
-                        fullWidth
-                        id="section"
-                        label="Section"
-                        name="section"
-                        value={section}
-                        onChange={(e) => setSection(e.target.value)}
-                        variant="outlined"
-                        size="small"
-                        error={!!errors.section}
-                        helperText={errors.section}
-                    />
-
+                    <Stack {...pair}>
+                        <IconTextField
+                            icon={MenuBookIcon}
+                            id="course"
+                            name="course"
+                            label="Course"
+                            value={course}
+                            onChange={(e) => setCourse(e.target.value)}
+                            error={!!errors.course}
+                            helperText={errors.course}
+                        />
+                        <IconTextField
+                            icon={StairsIcon}
+                            id="yearLevel"
+                            name="yearLevel"
+                            label="Year Level"
+                            value={yearLevel}
+                            onChange={(e) => setYearLevel(e.target.value)}
+                            error={!!errors.yearLevel}
+                            helperText={errors.yearLevel}
+                        />
+                    </Stack>
+                    <Stack {...pair}>
+                        <IconTextField
+                            icon={ClassIcon}
+                            id="className"
+                            name="className"
+                            label="Class Name"
+                            value={className}
+                            onChange={(e) => setClassName(e.target.value)}
+                            error={!!errors.className}
+                            helperText={errors.className}
+                        />
+                        <IconTextField
+                            icon={GroupsIcon}
+                            id="section"
+                            name="section"
+                            label="Section"
+                            value={section}
+                            onChange={(e) => setSection(e.target.value)}
+                            error={!!errors.section}
+                            helperText={errors.section}
+                        />
+                    </Stack>
                     <Button
                         type="submit"
                         fullWidth
                         variant="contained"
                         color="primary"
-                        sx={{
-                            mt: 3,
-                            mb: 2,
-                            borderRadius: '0.375rem',
-                            textTransform: 'none',
-                            padding: '0.5rem 1rem',
-                        }}
+                        size="large"
                         disabled={loading}
+                        startIcon={loading ? null : <SaveIcon />}
+                        sx={{ py: 1.5, fontSize: '1rem', mt: 1 }}
                     >
                         {loading ? <CircularProgress size={24} color="inherit" /> : 'Save Details'}
                     </Button>
-                </Box>
+                </Stack>
             </Box>
-        </Container>
+        </AuthCard>
     );
 };
 

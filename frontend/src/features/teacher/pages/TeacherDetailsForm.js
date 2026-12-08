@@ -1,4 +1,3 @@
-// src/pages/TeacherDetailsForm.js
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -7,16 +6,13 @@ import { getAuthToken } from '../../../shared/auth/AuthUtils';
 import { getUserId, getUserRole } from '../../../shared/auth/JwtUtils';
 import { isFilled } from '../../../shared/auth/profileCompleteness';
 
-// Material-UI Imports
-import {
-    Container,
-    Box,
-    Typography,
-    TextField,
-    Button,
-    Alert,
-    CircularProgress
-} from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/material';
+import PersonIcon from '@mui/icons-material/Person';
+import SchoolIcon from '@mui/icons-material/School';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
+import SaveIcon from '@mui/icons-material/Save';
+import AuthCard from '../../auth/components/AuthCard';
+import IconTextField from '../../auth/components/IconTextField';
 
 const TeacherDetailsForm = () => {
     const navigate = useNavigate();
@@ -119,65 +115,81 @@ const TeacherDetailsForm = () => {
     }
 
     return (
-        <Container
-            component="main"
-            maxWidth="sm"
-            sx={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: '100vh',
-                bgcolor: 'background.default',
-                padding: '1rem',
-            }}
+        <AuthCard
+            title="Complete your"
+            highlight="profile"
+            subtitle="So your students know who is teaching them."
+            maxWidth={520}
         >
-            <Box
-                sx={{
-                    bgcolor: 'background.paper',
-                    padding: '2rem',
-                    borderRadius: '0.5rem',
-                    boxShadow: 3,
-                    width: '100%',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                }}
-            >
-                <Typography
-                    component="h1"
-                    variant="h5"
-                    sx={{
-                        fontWeight: 'bold',
-                        textAlign: 'center',
-                        marginBottom: '1.5rem',
-                        color: 'text.primary',
-                    }}
-                >
-                    Complete Your Teacher Profile
-                </Typography>
+            {message.text && (
+                <Alert severity={message.type === 'success' ? 'success' : 'error'} sx={{ width: '100%' }}>
+                    {message.text}
+                </Alert>
+            )}
 
-                {message.text && (
-                    <Alert
-                        severity={message.type === 'success' ? 'success' : 'error'}
-                        sx={{ width: '100%', marginBottom: '1rem' }}
+            <Box component="form" onSubmit={handleSubmit} noValidate sx={{ width: '100%' }}>
+                <Stack spacing={2}>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
+                        <IconTextField
+                            icon={PersonIcon}
+                            id="firstName"
+                            name="firstName"
+                            label="First Name"
+                            autoComplete="given-name"
+                            autoFocus
+                            value={firstName}
+                            onChange={(e) => setFirstName(e.target.value)}
+                            error={!!errors.firstName}
+                            helperText={errors.firstName}
+                        />
+                        <IconTextField
+                            icon={PersonIcon}
+                            id="lastName"
+                            name="lastName"
+                            label="Last Name"
+                            autoComplete="family-name"
+                            value={lastName}
+                            onChange={(e) => setLastName(e.target.value)}
+                            error={!!errors.lastName}
+                            helperText={errors.lastName}
+                        />
+                    </Stack>
+                    <IconTextField
+                        icon={SchoolIcon}
+                        id="institution"
+                        name="institution"
+                        label="Institution/School"
+                        autoComplete="organization"
+                        value={institution}
+                        onChange={(e) => setInstitution(e.target.value)}
+                        error={!!errors.institution}
+                        helperText={errors.institution}
+                    />
+                    <IconTextField
+                        icon={MenuBookIcon}
+                        id="subject"
+                        name="subject"
+                        label="Subject Taught"
+                        value={subject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        error={!!errors.subject}
+                        helperText={errors.subject}
+                    />
+                    <Button
+                        type="submit"
+                        fullWidth
+                        variant="contained"
+                        color="primary"
+                        size="large"
+                        disabled={loading}
+                        startIcon={loading ? null : <SaveIcon />}
+                        sx={{ py: 1.5, fontSize: '1rem', mt: 1 }}
                     >
-                        {message.text}
-                    </Alert>
-                )}
-
-                <Box component="form" onSubmit={handleSubmit} noValidate sx={{ mt: 1, width: '100%' }}>
-                    <TextField margin="normal" required fullWidth id="firstName" label="First Name" name="firstName" value={firstName} onChange={(e) => setFirstName(e.target.value)} variant="outlined" size="small" error={!!errors.firstName} helperText={errors.firstName} />
-                    <TextField margin="normal" required fullWidth id="lastName" label="Last Name" name="lastName" value={lastName} onChange={(e) => setLastName(e.target.value)} variant="outlined" size="small" error={!!errors.lastName} helperText={errors.lastName} />
-                    <TextField margin="normal" required fullWidth id="institution" label="Institution/School" name="institution" value={institution} onChange={(e) => setInstitution(e.target.value)} variant="outlined" size="small" error={!!errors.institution} helperText={errors.institution} />
-                    <TextField margin="normal" required fullWidth id="subject" label="Subject Taught" name="subject" value={subject} onChange={(e) => setSubject(e.target.value)} variant="outlined" size="small" error={!!errors.subject} helperText={errors.subject} />
-
-                    <Button type="submit" fullWidth variant="contained" color="primary" sx={{ mt: 3, mb: 2, borderRadius: '0.375rem', textTransform: 'none', padding: '0.5rem 1rem' }} disabled={loading}>
                         {loading ? <CircularProgress size={24} color="inherit" /> : 'Save Details'}
                     </Button>
-                </Box>
+                </Stack>
             </Box>
-        </Container>
+        </AuthCard>
     );
 };
 
